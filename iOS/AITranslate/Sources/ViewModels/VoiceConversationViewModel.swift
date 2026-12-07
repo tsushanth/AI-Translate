@@ -65,6 +65,7 @@ final class VoiceConversationViewModel: ObservableObject {
     private let remoteTranslationService: TranslationService
     private let speechRecognitionService: SpeechRecognitionService
     private let ttsManager: TTSManager
+    private let historyStore: HistoryStore
 
     // Offline services (iOS 17.4+)
     private var appleTranslationService: (any TranslationService)?
@@ -84,10 +85,11 @@ final class VoiceConversationViewModel: ObservableObject {
 
     // MARK: - Initialization
 
-    init() {
+    init(historyStore: HistoryStore = .shared) {
         self.remoteTranslationService = RemoteTranslationService()
         self.speechRecognitionService = SpeechRecognitionService()
         self.ttsManager = TTSManager.shared
+        self.historyStore = historyStore
 
         // Initialize Apple Translation service if available (iOS 18.0+)
         if #available(iOS 18.0, *) {
@@ -345,7 +347,23 @@ final class VoiceConversationViewModel: ObservableObject {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
 
-        // TODO: Save to favorites store
+        // Favorites live inline in the history store; toggle an existing
+        // entry for this phrase/language pair, or save a new favorite.
+        if let existing = historyStore.entries.first(where: {
+            $0.sourceText == message.originalText &&
+            $0.targetLanguage == message.targetLanguage.code &&
+            $0.effectiveSourceLanguage == message.sourceLanguage.code
+        }) {
+            historyStore.toggleFavorite(id: existing.id)
+        } else {
+            historyStore.add(TranslationEntry(
+                sourceText: message.originalText,
+                translatedText: message.translatedText,
+                sourceLanguage: message.sourceLanguage.code,
+                targetLanguage: message.targetLanguage.code,
+                isFavorite: true
+            ))
+        }
     }
 
     // MARK: - Error Handling
