@@ -201,7 +201,8 @@ class TranslationRepository @Inject constructor(
         }
     }
 
-    suspend fun addToHistory(entry: TranslationEntry) {
+    /** Saves [entry] to history and returns the stored entry (an existing duplicate is reused). */
+    suspend fun addToHistory(entry: TranslationEntry): TranslationEntry {
         // Check for duplicate
         val duplicate = translationDao.findDuplicate(
             entry.sourceText,
@@ -211,12 +212,12 @@ class TranslationRepository @Inject constructor(
 
         if (duplicate != null) {
             // Update the existing entry with new timestamp
-            translationDao.update(
-                duplicate.copy(
-                    translatedText = entry.translatedText,
-                    createdAt = entry.createdAt.time
-                )
+            val updated = duplicate.copy(
+                translatedText = entry.translatedText,
+                createdAt = entry.createdAt.time
             )
+            translationDao.update(updated)
+            return updated.toDomainModel()
         } else {
             // Check if we need to remove old entries
             val count = translationDao.getCount()
@@ -226,6 +227,7 @@ class TranslationRepository @Inject constructor(
             }
 
             translationDao.insert(TranslationEntryEntity.fromDomainModel(entry))
+            return entry
         }
     }
 

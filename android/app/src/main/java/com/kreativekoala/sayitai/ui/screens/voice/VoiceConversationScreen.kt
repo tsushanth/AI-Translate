@@ -225,6 +225,7 @@ fun VoiceConversationScreen(
                         ConversationBubble(
                             message = message,
                             onSpeak = { viewModel.speakMessage(message) },
+                            onFavorite = { viewModel.toggleFavorite(message) },
                             onCopy = { /* TODO */ }
                         )
                     }
@@ -481,6 +482,7 @@ private fun LanguageRecordButton(
 private fun ConversationBubble(
     message: ConversationMessage,
     onSpeak: () -> Unit,
+    onFavorite: () -> Unit,
     onCopy: () -> Unit
 ) {
     Card(
@@ -529,14 +531,14 @@ private fun ConversationBubble(
                 Row {
                     // Favorite button
                     IconButton(
-                        onClick = { /* TODO */ },
+                        onClick = onFavorite,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Favorite",
+                            if (message.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (message.isFavorite) "Remove from favorites" else "Favorite",
                             modifier = Modifier.size(20.dp),
-                            tint = Color.Gray
+                            tint = if (message.isFavorite) Color.Red else Color.Gray
                         )
                     }
 
