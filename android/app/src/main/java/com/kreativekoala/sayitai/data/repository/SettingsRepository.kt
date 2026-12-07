@@ -29,6 +29,30 @@ class SettingsRepository @Inject constructor(
         private val HAPTIC_FEEDBACK_KEY = booleanPreferencesKey("haptic_feedback")
         private val APP_THEME_KEY = stringPreferencesKey("app_theme")
         private val HAS_SEEN_ONBOARDING_KEY = booleanPreferencesKey("has_seen_onboarding")
+        private val TEXT_SOURCE_LANGUAGE_KEY = stringPreferencesKey("text_source_language")
+        private val TEXT_TARGET_LANGUAGE_KEY = stringPreferencesKey("text_target_language")
+        private val CONVERSATION_LEFT_LANGUAGE_KEY = stringPreferencesKey("conversation_left_language")
+        private val CONVERSATION_RIGHT_LANGUAGE_KEY = stringPreferencesKey("conversation_right_language")
+    }
+
+    // Saved language codes; null when nothing has been saved yet.
+    val textSourceLanguage: Flow<String?> = context.settingsDataStore.data.map { it[TEXT_SOURCE_LANGUAGE_KEY] }
+    val textTargetLanguage: Flow<String?> = context.settingsDataStore.data.map { it[TEXT_TARGET_LANGUAGE_KEY] }
+    val conversationLeftLanguage: Flow<String?> = context.settingsDataStore.data.map { it[CONVERSATION_LEFT_LANGUAGE_KEY] }
+    val conversationRightLanguage: Flow<String?> = context.settingsDataStore.data.map { it[CONVERSATION_RIGHT_LANGUAGE_KEY] }
+
+    suspend fun setTextLanguages(sourceCode: String, targetCode: String) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[TEXT_SOURCE_LANGUAGE_KEY] = sourceCode
+            preferences[TEXT_TARGET_LANGUAGE_KEY] = targetCode
+        }
+    }
+
+    suspend fun setConversationLanguages(leftCode: String, rightCode: String) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[CONVERSATION_LEFT_LANGUAGE_KEY] = leftCode
+            preferences[CONVERSATION_RIGHT_LANGUAGE_KEY] = rightCode
+        }
     }
 
     val translationProvider: Flow<TranslationProvider> = context.settingsDataStore.data
