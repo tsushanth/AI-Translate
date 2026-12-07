@@ -1,6 +1,9 @@
 package com.kreativekoala.sayitai.ui.screens.voice
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -225,7 +228,13 @@ fun VoiceConversationScreen(
                         ConversationBubble(
                             message = message,
                             onSpeak = { viewModel.speakMessage(message) },
-                            onCopy = { /* TODO */ }
+                            onCopy = {
+                                val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboardManager.setPrimaryClip(
+                                    ClipData.newPlainText("Translation", message.translatedText)
+                                )
+                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
                 }
