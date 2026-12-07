@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.kreativekoala.sayitai.data.repository.TranslationRepository
 import com.kreativekoala.sayitai.domain.model.TranslationEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,37 +28,36 @@ class HistoryViewModel @Inject constructor(
 
     private val searchQueryFlow = MutableStateFlow("")
 
-    init {
-        // Collect all history
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    private fun observeEntries() {
+        // Single pipeline for the entries list: flatMapLatest cancels the previous
+        // (never-completing) Room query whenever the search query changes.
+        // Blank queries (initial load, cleared field) skip the debounce.
         viewModelScope.launch {
-            translationRepository.getAllHistory().collect { entries ->
-                _uiState.update { it.copy(entries = entries) }
-            }
+            searchQueryFlow
+                .debounce { query -> if (query.isBlank()) 0L else 300L }
+                .distinctUntilChanged()
+                .flatMapLatest { query ->
+                    if (query.isBlank()) {
+                        translationRepository.getAllHistory()
+                    } else {
+                        translationRepository.searchHistory(query)
+                    }
+                }
+                .collect { entries ->
+                    _uiState.update { it.copy(entries = entries) }
+                }
         }
+    }
+
+    init {
+        observeEntries()
 
         // Collect favorites
         viewModelScope.launch {
             translationRepository.getFavorites().collect { favorites ->
                 _uiState.update { it.copy(favorites = favorites) }
             }
-        }
-
-        // Handle search
-        viewModelScope.launch {
-            searchQueryFlow
-                .debounce(300)
-                .distinctUntilChanged()
-                .collect { query ->
-                    if (query.isBlank()) {
-                        translationRepository.getAllHistory().collect { entries ->
-                            _uiState.update { it.copy(entries = entries) }
-                        }
-                    } else {
-                        translationRepository.searchHistory(query).collect { entries ->
-                            _uiState.update { it.copy(entries = entries) }
-                        }
-                    }
-                }
         }
     }
 
