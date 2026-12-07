@@ -252,6 +252,21 @@ class SpeechRecognitionManager @Inject constructor(
         _state.value = SpeechRecognitionState.Idle
     }
 
+    /**
+     * Stops capturing audio but lets the recognizer deliver the result for what
+     * was already spoken. The online recognizer is kept alive so onResults/onError
+     * can fire; it is destroyed on the next start or in destroy().
+     */
+    fun finishListening() {
+        if (isUsingOffline) {
+            // Offline manager emits its own final result/state, mirrored via the collector.
+            offlineSpeechManager.stopListening()
+        } else {
+            speechRecognizer?.stopListening()
+            _state.value = SpeechRecognitionState.Processing
+        }
+    }
+
     fun resetState() {
         _state.value = SpeechRecognitionState.Idle
         offlineSpeechManager.resetState()
