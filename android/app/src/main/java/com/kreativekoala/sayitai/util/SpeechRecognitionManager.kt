@@ -207,6 +207,7 @@ class SpeechRecognitionManager @Inject constructor(
                     }
 
                     _state.value = SpeechRecognitionState.Error(message)
+                    releaseRecognizer()
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -217,6 +218,7 @@ class SpeechRecognitionManager @Inject constructor(
                     } else {
                         SpeechRecognitionState.Error("No speech detected")
                     }
+                    releaseRecognizer()
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -241,6 +243,17 @@ class SpeechRecognitionManager @Inject constructor(
         speechRecognizer?.startListening(intent)
     }
 
+    /**
+     * Releases the online recognizer once it has delivered its final result or error, so a
+     * kept-alive recognizer (see [finishListening]) cannot interfere with the next session.
+     */
+    private fun releaseRecognizer() {
+        scope.launch {
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+        }
+    }
+
     fun stopListening() {
         if (isUsingOffline) {
             offlineSpeechManager.stopListening()
@@ -250,6 +263,21 @@ class SpeechRecognitionManager @Inject constructor(
             speechRecognizer = null
         }
         _state.value = SpeechRecognitionState.Idle
+    }
+
+    /**
+     * Stops capturing audio but lets the recognizer deliver the result for what
+     * was already spoken. The online recognizer is kept alive so onResults/onError
+     * can fire; it is destroyed on the next start or in destroy().
+     */
+    fun finishListening() {
+        if (isUsingOffline) {
+            // Offline manager emits its own final result/state, mirrored via the collector.
+            offlineSpeechManager.stopListening()
+        } else {
+            speechRecognizer?.stopListening()
+            _state.value = SpeechRecognitionState.Processing
+        }
     }
 
     fun resetState() {

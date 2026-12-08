@@ -7,6 +7,7 @@ import com.kreativekoala.sayitai.data.local.AppDatabase
 import com.kreativekoala.sayitai.data.local.TranslationDao
 import com.kreativekoala.sayitai.data.remote.TranslationApiService
 import com.kreativekoala.sayitai.util.DeviceCapabilityChecker
+import com.kreativekoala.sayitai.util.DeviceIdManager
 import com.kreativekoala.sayitai.util.NetworkMonitor
 import com.kreativekoala.sayitai.util.OfflineModelManager
 import com.kreativekoala.sayitai.util.OfflineSpeechRecognitionManager
@@ -96,9 +97,10 @@ object AppModule {
     @Singleton
     fun provideTTSManager(
         @ApplicationContext context: Context,
-        okHttpClient: OkHttpClient
+        okHttpClient: OkHttpClient,
+        deviceIdManager: DeviceIdManager
     ): TTSManager {
-        return TTSManager(context, okHttpClient)
+        return TTSManager(context, okHttpClient, deviceIdManager)
     }
 
     @Provides

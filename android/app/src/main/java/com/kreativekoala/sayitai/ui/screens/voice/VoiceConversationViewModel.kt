@@ -110,7 +110,15 @@ class VoiceConversationViewModel @Inject constructor(
         speechRecognitionManager.startListening(language.speechLocaleCode)
     }
 
+    /** Stops recording and translates what was said for the active speaker. */
     fun stopListening() {
+        // Keep activeSide so the pending Result is attributed to the right speaker;
+        // it is cleared once translation finishes.
+        speechRecognitionManager.finishListening()
+    }
+
+    /** Cancels recording and discards whatever was said. */
+    fun cancelListening() {
         speechRecognitionManager.stopListening()
         _uiState.update { it.copy(activeSide = null) }
     }

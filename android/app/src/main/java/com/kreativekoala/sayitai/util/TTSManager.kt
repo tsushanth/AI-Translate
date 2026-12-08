@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.kreativekoala.sayitai.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -83,7 +85,8 @@ interface TTSListener {
 @Singleton
 class TTSManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val deviceIdManager: DeviceIdManager
 ) {
     private val prefs: SharedPreferences = context.getSharedPreferences("tts_prefs", Context.MODE_PRIVATE)
 
@@ -335,12 +338,18 @@ class TTSManager @Inject constructor(
     private suspend fun speakWithCloud(text: String, languageCode: String, rate: Float) {
         withContext(Dispatchers.IO) {
             try {
-                // TODO: Replace with actual cloud TTS API endpoint
+                // Backend endpoint: POST /v1/tts (see backend/src/routes/tts.ts)
                 val mediaType = "application/json".toMediaType()
-                val requestBody = """{"text": "$text", "language": "$languageCode", "rate": $rate}""".toRequestBody(mediaType)
+                val requestBody = JSONObject()
+                    .put("text", text)
+                    .put("languageCode", languageCode)
+                    .put("speakingRate", rate.toDouble())
+                    .put("deviceId", deviceIdManager.getDeviceId())
+                    .toString()
+                    .toRequestBody(mediaType)
 
                 val request = Request.Builder()
-                    .url("https://api.sayitai.app/tts")
+                    .url("${BuildConfig.BASE_URL.trimEnd('/')}/v1/tts")
                     .post(requestBody)
                     .build()
 
