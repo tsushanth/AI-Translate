@@ -12,6 +12,7 @@ import com.kreativekoala.sayitai.util.AudioPlayerState
 import com.kreativekoala.sayitai.util.NetworkMonitor
 import com.kreativekoala.sayitai.util.SpeechRecognitionManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionState
+import com.kreativekoala.sayitai.util.TTSManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -41,7 +42,8 @@ class TextTranslateViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val speechRecognitionManager: SpeechRecognitionManager,
     private val audioPlayerManager: AudioPlayerManager,
-    private val networkMonitor: NetworkMonitor
+    private val networkMonitor: NetworkMonitor,
+    private val ttsManager: TTSManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TextTranslateUiState())
@@ -127,6 +129,13 @@ class TextTranslateViewModel @Inject constructor(
                     }
                     else -> {}
                 }
+            }
+        }
+
+        // Reset speaking flags when on-device speech finishes
+        viewModelScope.launch {
+            ttsManager.isSpeaking.drop(1).filter { !it }.collect {
+                _uiState.update { s -> s.copy(isSourceSpeaking = false, isTargetSpeaking = false) }
             }
         }
     }
@@ -292,22 +301,35 @@ class TextTranslateViewModel @Inject constructor(
                 currentState.sourceLanguage.speechLocaleCode
             }
 
-            val result = translationRepository.textToSpeech(
-                text = currentState.sourceText,
-                languageCode = languageCode
-            )
-
-            when (result) {
-                is Result.Success -> {
-                    audioPlayerManager.playAudio(result.data)
-                }
-                is Result.Error -> {
-                    _uiState.update {
-                        it.copy(isSourceSpeaking = false, error = result.message)
-                    }
-                }
-                is Result.Loading -> {}
+            speakWithFallback(currentState.sourceText, languageCode) {
+                it.copy(isSourceSpeaking = false)
             }
+        }
+    }
+
+    /**
+     * Speaks via the backend voice; if offline or the backend fails, falls back to the
+     * on-device engine. Errors only when the device engine lacks the language.
+     */
+    private suspend fun speakWithFallback(
+        text: String,
+        languageCode: String,
+        resetSpeaking: (TextTranslateUiState) -> TextTranslateUiState
+    ) {
+        val result = if (_uiState.value.isOnline) {
+            translationRepository.textToSpeech(text = text, languageCode = languageCode)
+        } else {
+            null
+        }
+
+        if (result is Result.Success) {
+            audioPlayerManager.playAudio(result.data)
+        } else if (ttsManager.isDeviceTTSAvailable(languageCode)) {
+            ttsManager.speak(text, languageCode)
+        } else {
+            val message = (result as? Result.Error)?.message
+                ?: "Speech is not available offline for this language"
+            _uiState.update { resetSpeaking(it).copy(error = message) }
         }
     }
 
@@ -318,22 +340,10 @@ class TextTranslateViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isTargetSpeaking = true) }
 
-            val result = translationRepository.textToSpeech(
-                text = currentState.translatedText,
-                languageCode = currentState.targetLanguage.speechLocaleCode
-            )
-
-            when (result) {
-                is Result.Success -> {
-                    audioPlayerManager.playAudio(result.data)
-                }
-                is Result.Error -> {
-                    _uiState.update {
-                        it.copy(isTargetSpeaking = false, error = result.message)
-                    }
-                }
-                is Result.Loading -> {}
-            }
+            speakWithFallback(
+                currentState.translatedText,
+                currentState.targetLanguage.speechLocaleCode
+            ) { it.copy(isTargetSpeaking = false) }
         }
     }
 
@@ -378,5 +388,6 @@ class TextTranslateViewModel @Inject constructor(
         super.onCleared()
         speechRecognitionManager.destroy()
         audioPlayerManager.release()
+        ttsManager.stop()
     }
 }
