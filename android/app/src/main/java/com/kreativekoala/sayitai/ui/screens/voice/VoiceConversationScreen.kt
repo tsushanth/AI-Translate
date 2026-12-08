@@ -313,7 +313,7 @@ fun VoiceConversationScreen(
                 },
                 onClearClick = {
                     if (uiState.isListening) {
-                        viewModel.stopListening()
+                        viewModel.cancelListening()
                     } else {
                         viewModel.clearConversation()
                     }
