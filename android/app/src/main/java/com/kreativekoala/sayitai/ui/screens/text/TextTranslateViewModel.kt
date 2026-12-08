@@ -50,6 +50,18 @@ class TextTranslateViewModel @Inject constructor(
     val uiState: StateFlow<TextTranslateUiState> = _uiState.asStateFlow()
 
     init {
+        // Restore the last-used language pair, keeping defaults for missing/unknown codes
+        viewModelScope.launch {
+            val source = Language.fromSavedCode(settingsRepository.textSourceLanguage.first(), allowAutoDetect = true)
+            val target = Language.fromSavedCode(settingsRepository.textTargetLanguage.first())
+            _uiState.update {
+                it.copy(
+                    sourceLanguage = source ?: it.sourceLanguage,
+                    targetLanguage = target ?: it.targetLanguage
+                )
+            }
+        }
+
         // Observe network state
         viewModelScope.launch {
             networkMonitor.isOnline.collect { isOnline ->
@@ -139,6 +151,7 @@ class TextTranslateViewModel @Inject constructor(
                 showSourceLanguagePicker = false
             )
         }
+        saveLanguages()
         // Re-translate if there's text
         if (_uiState.value.sourceText.isNotBlank()) {
             translate()
@@ -152,6 +165,7 @@ class TextTranslateViewModel @Inject constructor(
                 showTargetLanguagePicker = false
             )
         }
+        saveLanguages()
         // Re-translate if there's text
         if (_uiState.value.sourceText.isNotBlank()) {
             translate()
@@ -184,10 +198,18 @@ class TextTranslateViewModel @Inject constructor(
                 )
             }
         }
+        saveLanguages()
 
         // Re-translate with swapped text
         if (_uiState.value.sourceText.isNotBlank()) {
             translate()
+        }
+    }
+
+    private fun saveLanguages() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            settingsRepository.setTextLanguages(state.sourceLanguage.code, state.targetLanguage.code)
         }
     }
 

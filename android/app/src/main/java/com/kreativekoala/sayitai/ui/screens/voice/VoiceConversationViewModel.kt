@@ -3,6 +3,7 @@ package com.kreativekoala.sayitai.ui.screens.voice
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kreativekoala.sayitai.data.repository.Result
+import com.kreativekoala.sayitai.data.repository.SettingsRepository
 import com.kreativekoala.sayitai.data.repository.TranslationRepository
 import com.kreativekoala.sayitai.domain.model.ConversationMessage
 import com.kreativekoala.sayitai.domain.model.ConversationSide
@@ -33,6 +34,7 @@ data class VoiceConversationUiState(
 @HiltViewModel
 class VoiceConversationViewModel @Inject constructor(
     private val translationRepository: TranslationRepository,
+    private val settingsRepository: SettingsRepository,
     private val speechRecognitionManager: SpeechRecognitionManager,
     private val audioPlayerManager: AudioPlayerManager,
     private val ttsManager: TTSManager
@@ -48,6 +50,19 @@ class VoiceConversationViewModel @Inject constructor(
                 _uiState.update { s -> s.copy(isSpeaking = false) }
             }
         }
+
+        // Restore the last-used language pair, keeping defaults for missing/unknown codes
+        viewModelScope.launch {
+            val left = Language.fromSavedCode(settingsRepository.conversationLeftLanguage.first())
+            val right = Language.fromSavedCode(settingsRepository.conversationRightLanguage.first())
+            _uiState.update {
+                it.copy(
+                    leftLanguage = left ?: it.leftLanguage,
+                    rightLanguage = right ?: it.rightLanguage
+                )
+            }
+        }
+
 
         viewModelScope.launch {
             speechRecognitionManager.state.collect { state ->
@@ -193,10 +208,19 @@ class VoiceConversationViewModel @Inject constructor(
 
     fun setLeftLanguage(language: Language) {
         _uiState.update { it.copy(leftLanguage = language, showLeftLanguagePicker = false) }
+        saveLanguages()
     }
 
     fun setRightLanguage(language: Language) {
         _uiState.update { it.copy(rightLanguage = language, showRightLanguagePicker = false) }
+        saveLanguages()
+    }
+
+    private fun saveLanguages() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            settingsRepository.setConversationLanguages(state.leftLanguage.code, state.rightLanguage.code)
+        }
     }
 
     fun showLeftLanguagePicker(show: Boolean) {

@@ -60,5 +60,12 @@ data class Language(
             return supportedLanguages.find { it.code == code }
                 ?: if (code == "auto") AUTO_DETECT else supportedLanguages.first()
         }
+
+        /** Returns the language for a saved [code], or null if it is missing or no longer supported. */
+        fun fromSavedCode(code: String?, allowAutoDetect: Boolean = false): Language? {
+            if (code == null) return null
+            if (allowAutoDetect && code == AUTO_DETECT.code) return AUTO_DETECT
+            return supportedLanguages.find { it.code == code }
+        }
     }
 }
