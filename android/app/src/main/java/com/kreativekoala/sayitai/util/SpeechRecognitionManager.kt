@@ -207,6 +207,7 @@ class SpeechRecognitionManager @Inject constructor(
                     }
 
                     _state.value = SpeechRecognitionState.Error(message)
+                    releaseRecognizer()
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -217,6 +218,7 @@ class SpeechRecognitionManager @Inject constructor(
                     } else {
                         SpeechRecognitionState.Error("No speech detected")
                     }
+                    releaseRecognizer()
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -239,6 +241,17 @@ class SpeechRecognitionManager @Inject constructor(
         }
 
         speechRecognizer?.startListening(intent)
+    }
+
+    /**
+     * Releases the online recognizer once it has delivered its final result or error, so a
+     * kept-alive recognizer (see [finishListening]) cannot interfere with the next session.
+     */
+    private fun releaseRecognizer() {
+        scope.launch {
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+        }
     }
 
     fun stopListening() {
