@@ -1,6 +1,9 @@
 package com.kreativekoala.sayitai.ui.screens.voice
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -157,18 +160,17 @@ fun VoiceConversationScreen(
                         }
                     }
 
-                    // Settings button
+                    // Clear conversation button
                     IconButton(
-                        onClick = {
-                            if (uiState.messages.isNotEmpty()) {
-                                viewModel.clearConversation()
-                            }
-                        }
+                        onClick = { viewModel.clearConversation() },
+                        enabled = uiState.messages.isNotEmpty()
                     ) {
                         Icon(
-                            Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = Color.White.copy(alpha = 0.7f)
+                            Icons.Default.DeleteSweep,
+                            contentDescription = "Clear conversation",
+                            tint = Color.White.copy(
+                                alpha = if (uiState.messages.isNotEmpty()) 0.7f else 0.3f
+                            )
                         )
                     }
                 },
@@ -226,7 +228,13 @@ fun VoiceConversationScreen(
                             message = message,
                             onSpeak = { viewModel.speakMessage(message) },
                             onFavorite = { viewModel.toggleFavorite(message) },
-                            onCopy = { /* TODO */ }
+                            onCopy = {
+                                val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboardManager.setPrimaryClip(
+                                    ClipData.newPlainText("Translation", message.translatedText)
+                                )
+                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
                 }
@@ -306,7 +314,7 @@ fun VoiceConversationScreen(
                 },
                 onClearClick = {
                     if (uiState.isListening) {
-                        viewModel.stopListening()
+                        viewModel.cancelListening()
                     } else {
                         viewModel.clearConversation()
                     }

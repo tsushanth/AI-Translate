@@ -3,6 +3,7 @@ package com.kreativekoala.sayitai.ui.screens.voice
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kreativekoala.sayitai.data.repository.Result
+import com.kreativekoala.sayitai.data.repository.SettingsRepository
 import com.kreativekoala.sayitai.data.repository.TranslationRepository
 import com.kreativekoala.sayitai.domain.model.ConversationMessage
 import com.kreativekoala.sayitai.domain.model.ConversationSide
@@ -11,6 +12,7 @@ import com.kreativekoala.sayitai.domain.model.TranslationEntry
 import com.kreativekoala.sayitai.util.AudioPlayerManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionState
+import com.kreativekoala.sayitai.util.TTSManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -33,14 +35,36 @@ data class VoiceConversationUiState(
 @HiltViewModel
 class VoiceConversationViewModel @Inject constructor(
     private val translationRepository: TranslationRepository,
+    private val settingsRepository: SettingsRepository,
     private val speechRecognitionManager: SpeechRecognitionManager,
-    private val audioPlayerManager: AudioPlayerManager
+    private val audioPlayerManager: AudioPlayerManager,
+    private val ttsManager: TTSManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(VoiceConversationUiState())
     val uiState: StateFlow<VoiceConversationUiState> = _uiState.asStateFlow()
 
     init {
+        // Reset speaking flag when on-device speech finishes
+        viewModelScope.launch {
+            ttsManager.isSpeaking.drop(1).filter { !it }.collect {
+                _uiState.update { s -> s.copy(isSpeaking = false) }
+            }
+        }
+
+        // Restore the last-used language pair, keeping defaults for missing/unknown codes
+        viewModelScope.launch {
+            val left = Language.fromSavedCode(settingsRepository.conversationLeftLanguage.first())
+            val right = Language.fromSavedCode(settingsRepository.conversationRightLanguage.first())
+            _uiState.update {
+                it.copy(
+                    leftLanguage = left ?: it.leftLanguage,
+                    rightLanguage = right ?: it.rightLanguage
+                )
+            }
+        }
+
+
         viewModelScope.launch {
             speechRecognitionManager.state.collect { state ->
                 when (state) {
@@ -87,7 +111,15 @@ class VoiceConversationViewModel @Inject constructor(
         speechRecognitionManager.startListening(language.speechLocaleCode)
     }
 
+    /** Stops recording and translates what was said for the active speaker. */
     fun stopListening() {
+        // Keep activeSide so the pending Result is attributed to the right speaker;
+        // it is cleared once translation finishes.
+        speechRecognitionManager.finishListening()
+    }
+
+    /** Cancels recording and discards whatever was said. */
+    fun cancelListening() {
         speechRecognitionManager.stopListening()
         _uiState.update { it.copy(activeSide = null) }
     }
@@ -173,22 +205,25 @@ class VoiceConversationViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSpeaking = true) }
 
-            val result = translationRepository.textToSpeech(
-                text = message.translatedText,
-                languageCode = message.targetLanguage.speechLocaleCode
-            )
-
-            when (result) {
-                is Result.Success -> {
-                    audioPlayerManager.playAudio(result.data)
-                }
-                is Result.Error -> {
-                    _uiState.update { it.copy(isSpeaking = false, error = result.message) }
-                }
-                is Result.Loading -> {}
+            val text = message.translatedText
+            val languageCode = message.targetLanguage.speechLocaleCode
+            val result = if (ttsManager.isOnline.value) {
+                translationRepository.textToSpeech(text = text, languageCode = languageCode)
+            } else {
+                null
             }
 
-            _uiState.update { it.copy(isSpeaking = false) }
+            if (result is Result.Success) {
+                audioPlayerManager.playAudio(result.data)
+                _uiState.update { it.copy(isSpeaking = false) }
+            } else if (ttsManager.isDeviceTTSAvailable(languageCode)) {
+                // Device voice fallback; isSpeaking is reset when ttsManager finishes
+                ttsManager.speak(text, languageCode)
+            } else {
+                val error = (result as? Result.Error)?.message
+                    ?: "Speech is not available offline for this language"
+                _uiState.update { it.copy(isSpeaking = false, error = error) }
+            }
         }
     }
 
@@ -207,10 +242,19 @@ class VoiceConversationViewModel @Inject constructor(
 
     fun setLeftLanguage(language: Language) {
         _uiState.update { it.copy(leftLanguage = language, showLeftLanguagePicker = false) }
+        saveLanguages()
     }
 
     fun setRightLanguage(language: Language) {
         _uiState.update { it.copy(rightLanguage = language, showRightLanguagePicker = false) }
+        saveLanguages()
+    }
+
+    private fun saveLanguages() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            settingsRepository.setConversationLanguages(state.leftLanguage.code, state.rightLanguage.code)
+        }
     }
 
     fun showLeftLanguagePicker(show: Boolean) {
@@ -233,5 +277,6 @@ class VoiceConversationViewModel @Inject constructor(
         super.onCleared()
         speechRecognitionManager.destroy()
         audioPlayerManager.release()
+        ttsManager.stop()
     }
 }
