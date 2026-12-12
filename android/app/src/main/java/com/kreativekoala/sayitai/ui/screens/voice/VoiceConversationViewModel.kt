@@ -14,6 +14,7 @@ import com.kreativekoala.sayitai.util.SpeechRecognitionManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionState
 import com.kreativekoala.sayitai.util.TTSManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -156,15 +157,20 @@ class VoiceConversationViewModel @Inject constructor(
                         return@launch
                     }
 
-                    // Save to history (same as text mode)
-                    val saved = translationRepository.addToHistory(
-                        TranslationEntry(
-                            sourceText = text,
-                            translatedText = translatedText,
-                            sourceLanguage = sourceLanguage.code,
-                            targetLanguage = targetLanguage.code
+                    // Save to history (same as text mode). This is a side effect:
+                    // if the write fails, still show the translation, just without
+                    // a history id (the favorite button is then a no-op).
+                    val saved = runCatching {
+                        translationRepository.addToHistory(
+                            TranslationEntry(
+                                sourceText = text,
+                                translatedText = translatedText,
+                                sourceLanguage = sourceLanguage.code,
+                                targetLanguage = targetLanguage.code
+                            )
                         )
-                    )
+                    }.onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()
 
                     val message = ConversationMessage(
                         originalText = text,
@@ -172,8 +178,8 @@ class VoiceConversationViewModel @Inject constructor(
                         side = activeSide,
                         sourceLanguage = sourceLanguage,
                         targetLanguage = targetLanguage,
-                        historyEntryId = saved.id,
-                        isFavorite = saved.isFavorite
+                        historyEntryId = saved?.id,
+                        isFavorite = saved?.isFavorite ?: false
                     )
 
                     _uiState.update {
