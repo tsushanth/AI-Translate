@@ -15,5 +15,7 @@ data class ConversationMessage(
     val side: ConversationSide,
     val sourceLanguage: Language,
     val targetLanguage: Language,
-    val timestamp: Date = Date()
+    val timestamp: Date = Date(),
+    val historyEntryId: String? = null,
+    val isFavorite: Boolean = false
 )

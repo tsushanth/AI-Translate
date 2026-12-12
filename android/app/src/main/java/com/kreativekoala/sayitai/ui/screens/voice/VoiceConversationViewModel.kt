@@ -8,6 +8,7 @@ import com.kreativekoala.sayitai.data.repository.TranslationRepository
 import com.kreativekoala.sayitai.domain.model.ConversationMessage
 import com.kreativekoala.sayitai.domain.model.ConversationSide
 import com.kreativekoala.sayitai.domain.model.Language
+import com.kreativekoala.sayitai.domain.model.TranslationEntry
 import com.kreativekoala.sayitai.util.AudioPlayerManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionState
@@ -155,12 +156,24 @@ class VoiceConversationViewModel @Inject constructor(
                         return@launch
                     }
 
+                    // Save to history (same as text mode)
+                    val saved = translationRepository.addToHistory(
+                        TranslationEntry(
+                            sourceText = text,
+                            translatedText = translatedText,
+                            sourceLanguage = sourceLanguage.code,
+                            targetLanguage = targetLanguage.code
+                        )
+                    )
+
                     val message = ConversationMessage(
                         originalText = text,
                         translatedText = translatedText,
                         side = activeSide,
                         sourceLanguage = sourceLanguage,
-                        targetLanguage = targetLanguage
+                        targetLanguage = targetLanguage,
+                        historyEntryId = saved.id,
+                        isFavorite = saved.isFavorite
                     )
 
                     _uiState.update {
@@ -210,6 +223,19 @@ class VoiceConversationViewModel @Inject constructor(
                 val error = (result as? Result.Error)?.message
                     ?: "Speech is not available offline for this language"
                 _uiState.update { it.copy(isSpeaking = false, error = error) }
+            }
+        }
+    }
+
+    fun toggleFavorite(message: ConversationMessage) {
+        val entryId = message.historyEntryId ?: return
+        val newValue = !message.isFavorite
+        viewModelScope.launch {
+            translationRepository.setFavorite(entryId, newValue)
+            _uiState.update { state ->
+                state.copy(messages = state.messages.map {
+                    if (it.historyEntryId == entryId) it.copy(isFavorite = newValue) else it
+                })
             }
         }
     }
