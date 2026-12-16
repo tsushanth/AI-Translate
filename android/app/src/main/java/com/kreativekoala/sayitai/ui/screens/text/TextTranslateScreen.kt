@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -102,6 +103,14 @@ fun TextTranslateScreen(
         clipboardManager.setPrimaryClip(clip)
         hapticFeedback()
         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+    }
+
+    fun shareText(text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, null))
     }
 
     fun pasteFromClipboard(): String? {
@@ -239,6 +248,7 @@ fun TextTranslateScreen(
                     isOffline = uiState.isOfflineTranslation,
                     onSpeakClick = { viewModel.speakTarget() },
                     onCopyClick = { copyToClipboard(uiState.translatedText) },
+                    onShareClick = { shareText(uiState.translatedText) },
                     onExpandClick = { showFullScreen = true }
                 )
             }
@@ -539,6 +549,7 @@ private fun TranslationResultCard(
     isOffline: Boolean = false,
     onSpeakClick: () -> Unit,
     onCopyClick: () -> Unit,
+    onShareClick: () -> Unit,
     onExpandClick: () -> Unit
 ) {
     Card(
@@ -598,6 +609,15 @@ private fun TranslationResultCard(
                     Icon(
                         Icons.Outlined.ContentCopy,
                         contentDescription = "Copy translation",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Share button
+                IconButton(onClick = onShareClick) {
+                    Icon(
+                        Icons.Outlined.Share,
+                        contentDescription = "Share translation",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
