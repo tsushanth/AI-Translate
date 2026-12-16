@@ -3,6 +3,7 @@ package com.kreativekoala.sayitai.ui.screens.history
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +41,14 @@ fun HistoryScreen(
         val clip = ClipData.newPlainText("Translation", text)
         clipboardManager.setPrimaryClip(clip)
         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+    }
+
+    fun shareText(text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, null))
     }
 
     LaunchedEffect(isFavoritesOnly) {
@@ -147,6 +156,7 @@ fun HistoryScreen(
                         entry = entry,
                         onToggleFavorite = { viewModel.toggleFavorite(entry.id) },
                         onCopy = { copyToClipboard("${entry.sourceText}\n\n${entry.translatedText}") },
+                        onShare = { shareText(entry.translatedText) },
                         onDelete = { viewModel.deleteEntry(entry.id) }
                     )
                 }
@@ -160,6 +170,7 @@ private fun HistoryEntryCard(
     entry: TranslationEntry,
     onToggleFavorite: () -> Unit,
     onCopy: () -> Unit,
+    onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -259,6 +270,17 @@ private fun HistoryEntryCard(
                     Icon(
                         Icons.Outlined.ContentCopy,
                         contentDescription = "Copy",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.Share,
+                        contentDescription = "Share translation",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
