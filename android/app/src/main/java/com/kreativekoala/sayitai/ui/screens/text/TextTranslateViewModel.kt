@@ -33,7 +33,10 @@ data class TextTranslateUiState(
     val showSourceLanguagePicker: Boolean = false,
     val showTargetLanguagePicker: Boolean = false,
     val isOnline: Boolean = true,
-    val isOfflineTranslation: Boolean = false
+    val isOfflineTranslation: Boolean = false,
+    /** History id of the translation currently shown; null until it has been saved. */
+    val lastEntryId: String? = null,
+    val isFavorite: Boolean = false
 )
 
 @HiltViewModel
@@ -218,7 +221,9 @@ class TextTranslateViewModel @Inject constructor(
         val text = currentState.sourceText.trim()
 
         if (text.isBlank()) {
-            _uiState.update { it.copy(translatedText = "", error = null) }
+            _uiState.update {
+                it.copy(translatedText = "", error = null, lastEntryId = null, isFavorite = false)
+            }
             return
         }
 
@@ -228,7 +233,9 @@ class TextTranslateViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isTranslating = true, error = null) }
+            _uiState.update {
+                it.copy(isTranslating = true, error = null, lastEntryId = null, isFavorite = false)
+            }
 
             val provider = settingsRepository.translationProvider.first()
 
@@ -273,7 +280,15 @@ class TextTranslateViewModel @Inject constructor(
                         targetLanguage = currentState.targetLanguage.code,
                         detectedLanguage = result.data.detectedLanguage
                     )
-                    translationRepository.addToHistory(entry)
+                    val saved = translationRepository.addToHistory(entry)
+                    // Only attach the id if this translation is still the one on screen
+                    _uiState.update {
+                        if (!it.isTranslating && it.translatedText == translatedText) {
+                            it.copy(lastEntryId = saved.id, isFavorite = saved.isFavorite)
+                        } else {
+                            it
+                        }
+                    }
                 }
                 is Result.Error -> {
                     _uiState.update {
@@ -367,8 +382,20 @@ class TextTranslateViewModel @Inject constructor(
                 sourceText = "",
                 translatedText = "",
                 detectedLanguage = null,
-                error = null
+                error = null,
+                lastEntryId = null,
+                isFavorite = false
             )
+        }
+    }
+
+    fun toggleFavorite() {
+        val state = _uiState.value
+        val id = state.lastEntryId ?: return
+        val newValue = !state.isFavorite
+        _uiState.update { if (it.lastEntryId == id) it.copy(isFavorite = newValue) else it }
+        viewModelScope.launch {
+            translationRepository.setFavorite(id, newValue)
         }
     }
 
