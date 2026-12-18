@@ -26,14 +26,18 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -55,6 +59,9 @@ fun TextTranslateScreen(
 
     // Track if we're waiting for permission to start listening
     var pendingMicAction by remember { mutableStateOf(false) }
+
+    // Full-screen "show to another person" view of the translation
+    var showFullScreen by rememberSaveable { mutableStateOf(false) }
 
     // Auto-start listening when permission is granted after a request
     LaunchedEffect(micPermissionState.status.isGranted, pendingMicAction) {
@@ -241,12 +248,21 @@ fun TextTranslateScreen(
                     isOffline = uiState.isOfflineTranslation,
                     onSpeakClick = { viewModel.speakTarget() },
                     onCopyClick = { copyToClipboard(uiState.translatedText) },
-                    onShareClick = { shareText(uiState.translatedText) }
+                    onShareClick = { shareText(uiState.translatedText) },
+                    onExpandClick = { showFullScreen = true }
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showFullScreen && uiState.translatedText.isNotBlank()) {
+        FullScreenTranslationDialog(
+            text = uiState.translatedText,
+            language = uiState.targetLanguage,
+            onDismiss = { showFullScreen = false }
+        )
     }
 
     // Language picker sheets
@@ -533,7 +549,8 @@ private fun TranslationResultCard(
     isOffline: Boolean = false,
     onSpeakClick: () -> Unit,
     onCopyClick: () -> Unit,
-    onShareClick: () -> Unit
+    onShareClick: () -> Unit,
+    onExpandClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -602,6 +619,82 @@ private fun TranslationResultCard(
                         Icons.Outlined.Share,
                         contentDescription = "Share translation",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Full-screen button
+                IconButton(onClick = onExpandClick) {
+                    Icon(
+                        Icons.Default.Fullscreen,
+                        contentDescription = "Show translation full screen",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullScreenTranslationDialog(
+    text: String,
+    language: Language,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        // Keep the screen awake only while this dialog is shown
+        val view = LocalView.current
+        DisposableEffect(view) {
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = false }
+        }
+
+        // Shrink the type as the text gets longer so more of it fits on screen
+        val style = when {
+            text.length <= 40 -> MaterialTheme.typography.displayMedium
+            text.length <= 120 -> MaterialTheme.typography.displaySmall
+            text.length <= 300 -> MaterialTheme.typography.headlineMedium
+            else -> MaterialTheme.typography.titleLarge
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClickLabel = "Close full screen", onClick = onDismiss),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${language.flagEmoji} ${language.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close full screen")
+                    }
+                }
+                // Centered when short; scrolls when the text is too long to fit
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = text,
+                        style = style,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
                     )
                 }
             }
