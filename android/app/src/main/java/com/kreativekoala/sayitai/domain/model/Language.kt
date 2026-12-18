@@ -67,5 +67,22 @@ data class Language(
             if (allowAutoDetect && code == AUTO_DETECT.code) return AUTO_DETECT
             return supportedLanguages.find { it.code == code }
         }
+
+        /**
+         * Speech locale to use for voice input when the source language is auto-detect.
+         * Prefers the last detected language, then the device language if supported, then en-US.
+         */
+        fun autoDetectSpeechLocale(detected: Language?, deviceLanguageCode: String?): String {
+            detected?.speechLocaleCode?.takeIf { it.isNotBlank() }?.let { return it }
+            // Java reports some legacy ISO codes (e.g. "iw" for Hebrew, "in" for Indonesian).
+            val deviceCode = when (val code = deviceLanguageCode?.lowercase()) {
+                "iw" -> "he"
+                "in" -> "id"
+                "nb", "nn" -> "no"
+                else -> code
+            }
+            return supportedLanguages.find { it.code == deviceCode }?.speechLocaleCode
+                ?: supportedLanguages.first().speechLocaleCode
+        }
     }
 }
