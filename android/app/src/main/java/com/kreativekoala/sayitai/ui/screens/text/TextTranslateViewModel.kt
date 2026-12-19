@@ -33,11 +33,14 @@ data class TextTranslateUiState(
     val showSourceLanguagePicker: Boolean = false,
     val showTargetLanguagePicker: Boolean = false,
     val isOnline: Boolean = true,
-    val isOfflineTranslation: Boolean = false
+    val isOfflineTranslation: Boolean = false,
+    /** Finished translations in this ViewModel's lifetime; a new one lets the screen offer "Enjoying SayIt AI?". */
+    val completedTranslations: Int = 0
 )
 
 @HiltViewModel
 class TextTranslateViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val translationRepository: TranslationRepository,
     private val settingsRepository: SettingsRepository,
     private val speechRecognitionManager: SpeechRecognitionManager,
@@ -261,7 +264,8 @@ class TextTranslateViewModel @Inject constructor(
                             translatedText = translatedText,
                             detectedLanguage = detectedLang,
                             isTranslating = false,
-                            isOfflineTranslation = result.data.isOffline
+                            isOfflineTranslation = result.data.isOffline,
+                            completedTranslations = it.completedTranslations + 1
                         )
                     }
 
@@ -274,6 +278,8 @@ class TextTranslateViewModel @Inject constructor(
                         detectedLanguage = result.data.detectedLanguage
                     )
                     translationRepository.addToHistory(entry)
+                    // A finished translation counts towards "Enjoying SayIt AI?" (the screen decides when to ask).
+                    com.kreativekoala.sayitai.EnjoyPrompt.recordTranslation(appContext)
                 }
                 is Result.Error -> {
                     _uiState.update {
