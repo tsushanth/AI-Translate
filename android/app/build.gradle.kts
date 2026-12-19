@@ -78,6 +78,8 @@ android {
 dependencies {
     // Core
     implementation(libs.androidx.core.ktx)
+    implementation(project(":whatsnew"))
+    implementation(project(":enjoy"))
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

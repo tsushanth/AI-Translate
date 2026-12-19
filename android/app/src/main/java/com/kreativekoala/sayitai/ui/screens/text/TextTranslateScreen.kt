@@ -42,6 +42,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import com.kreativekoala.sayitai.EnjoyPrompt
+import com.kreativekoala.sayitai.EnjoyPrompt.findActivity
 import com.kreativekoala.sayitai.domain.model.Language
 import com.kreativekoala.sayitai.ui.components.LanguagePickerSheet
 import com.kreativekoala.sayitai.ui.components.OfflineBanner
@@ -115,6 +117,17 @@ fun TextTranslateScreen(
 
     fun pasteFromClipboard(): String? {
         return clipboardManager.primaryClip?.getItemAt(0)?.text?.toString()
+    }
+
+    // "Enjoying SayIt AI?": a moment after a new translation result is shown, if nothing else is open or running
+    // (EnjoyPrompt.maybeShow is a no-op when not due, and shows at most once per process).
+    LaunchedEffect(uiState.completedTranslations) {
+        if (uiState.completedTranslations == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(EnjoyPrompt.SHOW_DELAY_MS)
+        val s = viewModel.uiState.value
+        val calm = !showFullScreen && !s.isTranslating && !s.isListening && s.translatedText.isNotBlank() &&
+            !s.showSourceLanguagePicker && !s.showTargetLanguagePicker
+        if (calm) context.findActivity()?.let { EnjoyPrompt.maybeShow(it, EnjoyPrompt.PLACEMENT_AFTER_TRANSLATE) }
     }
 
     // Show error as toast
