@@ -1,5 +1,6 @@
 package com.kreativekoala.sayitai
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -32,7 +34,9 @@ import com.kreativekoala.sayitai.ui.theme.SayItAITheme
 import com.kreativekoala.sayitai.util.DeviceCapabilityChecker
 import com.kreativekoala.sayitai.util.OfflineModelManager
 import com.kreativekoala.sayitai.util.TTSManager
+import com.kreativekoala.whatsnew.WhatsNew
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
@@ -186,6 +190,11 @@ fun MainScreen(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(BottomNavItem.Text.route) {
+                val activity = LocalContext.current as? Activity
+                LaunchedEffect(Unit) {
+                    delay(1500)
+                    activity?.let { WhatsNew.maybeShow(it) }
+                }
                 TextTranslateScreen()
             }
             composable(BottomNavItem.Voice.route) {
