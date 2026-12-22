@@ -259,6 +259,9 @@ fun TextTranslateScreen(
                     text = uiState.translatedText,
                     isSpeaking = uiState.isTargetSpeaking,
                     isOffline = uiState.isOfflineTranslation,
+                    isFavorite = uiState.isFavorite,
+                    canFavorite = uiState.lastEntryId != null,
+                    onFavoriteClick = { viewModel.toggleFavorite() },
                     onSpeakClick = { viewModel.speakTarget() },
                     onCopyClick = { copyToClipboard(uiState.translatedText) },
                     onShareClick = { shareText(uiState.translatedText) },
@@ -560,6 +563,9 @@ private fun TranslationResultCard(
     text: String,
     isSpeaking: Boolean,
     isOffline: Boolean = false,
+    isFavorite: Boolean,
+    canFavorite: Boolean,
+    onFavoriteClick: () -> Unit,
     onSpeakClick: () -> Unit,
     onCopyClick: () -> Unit,
     onShareClick: () -> Unit,
@@ -604,6 +610,19 @@ private fun TranslationResultCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
+                // Favorite button (enabled once the entry is saved to history)
+                IconButton(
+                    onClick = onFavoriteClick,
+                    enabled = canFavorite
+                ) {
+                    Icon(
+                        if (isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 // Speak button
                 IconButton(
                     onClick = onSpeakClick,

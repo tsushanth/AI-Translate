@@ -34,6 +34,9 @@ data class TextTranslateUiState(
     val showTargetLanguagePicker: Boolean = false,
     val isOnline: Boolean = true,
     val isOfflineTranslation: Boolean = false,
+    /** History id of the translation currently shown; null until it has been saved. */
+    val lastEntryId: String? = null,
+    val isFavorite: Boolean = false,
     /** Finished translations in this ViewModel's lifetime; a new one lets the screen offer "Enjoying SayIt AI?". */
     val completedTranslations: Int = 0
 )
@@ -221,7 +224,9 @@ class TextTranslateViewModel @Inject constructor(
         val text = currentState.sourceText.trim()
 
         if (text.isBlank()) {
-            _uiState.update { it.copy(translatedText = "", error = null) }
+            _uiState.update {
+                it.copy(translatedText = "", error = null, lastEntryId = null, isFavorite = false)
+            }
             return
         }
 
@@ -231,7 +236,9 @@ class TextTranslateViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isTranslating = true, error = null) }
+            _uiState.update {
+                it.copy(isTranslating = true, error = null, lastEntryId = null, isFavorite = false)
+            }
 
             val provider = settingsRepository.translationProvider.first()
 
@@ -277,7 +284,15 @@ class TextTranslateViewModel @Inject constructor(
                         targetLanguage = currentState.targetLanguage.code,
                         detectedLanguage = result.data.detectedLanguage
                     )
-                    translationRepository.addToHistory(entry)
+                    val saved = translationRepository.addToHistory(entry)
+                    // Only attach the id if this translation is still the one on screen
+                    _uiState.update {
+                        if (!it.isTranslating && it.translatedText == translatedText) {
+                            it.copy(lastEntryId = saved.id, isFavorite = saved.isFavorite)
+                        } else {
+                            it
+                        }
+                    }
                     // A finished translation counts towards "Enjoying SayIt AI?" (the screen decides when to ask).
                     com.kreativekoala.sayitai.EnjoyPrompt.recordTranslation(appContext)
                 }
@@ -373,8 +388,20 @@ class TextTranslateViewModel @Inject constructor(
                 sourceText = "",
                 translatedText = "",
                 detectedLanguage = null,
-                error = null
+                error = null,
+                lastEntryId = null,
+                isFavorite = false
             )
+        }
+    }
+
+    fun toggleFavorite() {
+        val state = _uiState.value
+        val id = state.lastEntryId ?: return
+        val newValue = !state.isFavorite
+        _uiState.update { if (it.lastEntryId == id) it.copy(isFavorite = newValue) else it }
+        viewModelScope.launch {
+            translationRepository.setFavorite(id, newValue)
         }
     }
 
