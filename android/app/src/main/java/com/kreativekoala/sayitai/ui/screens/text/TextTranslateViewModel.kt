@@ -356,7 +356,10 @@ class TextTranslateViewModel @Inject constructor(
     fun startListening() {
         val currentState = _uiState.value
         val languageCode = if (currentState.sourceLanguage.code == "auto") {
-            "en-US" // Default to English for auto-detect
+            Language.autoDetectSpeechLocale(
+                currentState.detectedLanguage,
+                java.util.Locale.getDefault().language
+            )
         } else {
             currentState.sourceLanguage.speechLocaleCode
         }
