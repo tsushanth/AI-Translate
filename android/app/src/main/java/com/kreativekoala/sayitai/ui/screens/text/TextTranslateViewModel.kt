@@ -14,6 +14,8 @@ import com.kreativekoala.sayitai.util.SpeechRecognitionManager
 import com.kreativekoala.sayitai.util.SpeechRecognitionState
 import com.kreativekoala.sayitai.util.TTSManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -51,6 +53,8 @@ class TextTranslateViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(TextTranslateUiState())
     val uiState: StateFlow<TextTranslateUiState> = _uiState.asStateFlow()
+
+    private var translateJob: Job? = null
 
     init {
         // Restore the last-used language pair, keeping defaults for missing/unknown codes
@@ -216,9 +220,18 @@ class TextTranslateViewModel @Inject constructor(
         }
     }
 
+    private fun cancelPendingTranslation() {
+        translateJob?.cancel()
+        translateJob = null
+        _uiState.update { it.copy(isTranslating = false) }
+    }
+
     fun translate() {
         val currentState = _uiState.value
         val text = currentState.sourceText.trim()
+
+        // A newer request always supersedes an older one, so a slow stale result can't win
+        cancelPendingTranslation()
 
         if (text.isBlank()) {
             _uiState.update { it.copy(translatedText = "", error = null) }
@@ -230,7 +243,7 @@ class TextTranslateViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
+        translateJob = viewModelScope.launch {
             _uiState.update { it.copy(isTranslating = true, error = null) }
 
             val provider = settingsRepository.translationProvider.first()
@@ -241,6 +254,10 @@ class TextTranslateViewModel @Inject constructor(
                 targetLanguage = currentState.targetLanguage.code,
                 provider = provider.name.lowercase()
             )
+
+            // The repository catches exceptions (including cancellation), so check
+            // explicitly that this request hasn't been superseded before using its result.
+            ensureActive()
 
             when (result) {
                 is Result.Success -> {
@@ -368,6 +385,7 @@ class TextTranslateViewModel @Inject constructor(
     }
 
     fun clearText() {
+        cancelPendingTranslation()
         _uiState.update {
             it.copy(
                 sourceText = "",
